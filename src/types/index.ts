@@ -16,3 +16,4 @@ export * from "./human-handoff.js";
 export * from "./workflow.js";
 export * from "./ai.js";
 export * from "./urgency.js";
+export * from "./conversation-assistance.js";

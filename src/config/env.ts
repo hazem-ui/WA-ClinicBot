@@ -53,5 +53,8 @@ export const env = {
   openAiApiKey: process.env.OPENAI_API_KEY?.trim() || null,
   openAiModel: process.env.OPENAI_MODEL?.trim() || "gpt-5-mini",
   openAiTimeoutMs: parsePositiveInteger(process.env.OPENAI_TIMEOUT_MS, 15_000, "OPENAI_TIMEOUT_MS"),
-  recentMessageLimit: parsePositiveInteger(process.env.RECENT_MESSAGE_LIMIT, 12, "RECENT_MESSAGE_LIMIT")
+  recentMessageLimit: parsePositiveInteger(process.env.RECENT_MESSAGE_LIMIT, 12, "RECENT_MESSAGE_LIMIT"),
+  googleClientEmail: process.env.GOOGLE_CLIENT_EMAIL?.trim() || null,
+  googlePrivateKey: process.env.GOOGLE_PRIVATE_KEY?.replace(/\\n/g, "\n").trim() || null,
+  googleSheetId: process.env.GOOGLE_SHEET_ID?.trim() || null
 } as const;

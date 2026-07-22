@@ -7,7 +7,11 @@ import { stdin as input, stdout as output } from "node:process";
 import { randomInt, randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
 import { aiOrchestrator } from "../ai/ai.orchestrator.js";
+import { ConsoleRenderer } from "../conversation-assistance/index.js";
+import type { ConversationAssistance } from "../types/index.js";
 import type { NormalizedMessage } from "../whatsapp/whatsapp.types.js";
+
+const consoleRenderer = new ConsoleRenderer();
 
 interface ConsoleIdentity {
   sessionId: string;
@@ -46,9 +50,15 @@ function displayFailure(category: string, classification: string, reason: string
   console.log("----------------------------------------");
 }
 
+function displayConversationAssistance(assistance: ConversationAssistance | null): void {
+  if (assistance === null) return;
+  consoleRenderer.render(assistance).forEach((line) => console.log(line));
+}
+
 function displayOutput(result: Exclude<Awaited<ReturnType<typeof aiOrchestrator.generateReply>>, { output: null }>, durationMs: number): void {
   const reply = result.output;
   console.log(`\nBot reply: ${reply.replyText}`);
+  displayConversationAssistance(reply.conversationAssistance);
   console.log(`Intent: ${reply.intent}`);
   console.log(`Conversation State: ${reply.conversationState}`);
   console.log(`Detected Language: ${reply.language}`);

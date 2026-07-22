@@ -21,7 +21,7 @@ After setting `OPENAI_API_KEY` in the ignored `.env`, run `npm run ai:smoke-test
 
 ## Development AI console
 
-Run `npm run ai:chat` to interact with the AI from the terminal while developing prompts, personality, and safety behavior. Each entry is converted into a transient normalized patient message and passes through the AI orchestrator and AI service, but never invokes webhooks, Cloudflare, WhatsApp, or Meta. Type `exit` to quit; `help` and `clear` are also available. The console has no conversation memory or persistence and must never be used in production.
+Run `npm run ai:chat` to interact with the AI from the terminal while developing prompts, personality, and safety behavior. Each entry is converted into a simulated normalized patient message and passes through the AI orchestrator and AI service, but never invokes webhooks, Cloudflare, WhatsApp, or Meta. A console launch starts with a fresh simulated patient, and `reset` starts another. When the AI returns Conversation Assistance, the console displays its patient-facing suggestions for manual evaluation only; it remains non-interactive, and WhatsApp rendering will be added separately. Type `exit` to quit; `help` and `clear` are also available. The console must never be used in production.
 
 ## Environment configuration
 

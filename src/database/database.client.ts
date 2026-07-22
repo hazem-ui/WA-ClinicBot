@@ -46,7 +46,7 @@ export function getDatabaseClient(): DatabaseClient {
     auth: { autoRefreshToken: false, persistSession: false }
   });
   databaseClient = {
-    from<T>(table: "patients" | "conversations" | "messages"): DatabaseQuery<T> {
+    from<T>(table: "patients" | "conversations" | "messages" | "appointments"): DatabaseQuery<T> {
       return adaptQuery<T>(supabase.from(table) as unknown as RawQuery);
     }
   };

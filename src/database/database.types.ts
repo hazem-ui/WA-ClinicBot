@@ -28,7 +28,7 @@ export interface DatabaseQuery<T> {
 
 /** Internal adapter exposed to repositories, never to workflow or transport code. */
 export interface DatabaseClient {
-  from<T>(table: "patients" | "conversations" | "messages"): DatabaseQuery<T>;
+  from<T>(table: "patients" | "conversations" | "messages" | "appointments"): DatabaseQuery<T>;
 }
 
 /** Stable persistence failures that never expose raw provider diagnostics. */

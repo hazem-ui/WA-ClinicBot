@@ -7,7 +7,7 @@ import type { AiInput } from "../types/index.js";
 import type { RouterInput } from "../router/router.types.js";
 import { logger } from "../utils/logger.js";
 import { OpenAiProvider } from "./openai.provider.js";
-import type { AiGenerationResult, AiProvider, AiRoutingGenerationResult } from "./types.js";
+import type { AiGenerationResult, AiProvider, AiRoutingGenerationResult, PatientSummaryInput, PatientSummaryResult } from "./types.js";
 
 class AiService {
   constructor(private readonly provider: AiProvider) {}
@@ -37,6 +37,12 @@ class AiService {
       return result;
     }
     logger.info(`AI routing completed: intent=${result.data.intent}, confidence=${result.data.confidence}.`);
+    return result;
+  }
+
+  async summarize(input: PatientSummaryInput): Promise<PatientSummaryResult> {
+    const result = await this.provider.summarize(input);
+    if (!result.ok) logger.warn(`Patient summary failed: outcome=${result.error.code}.`);
     return result;
   }
 }

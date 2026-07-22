@@ -6,6 +6,9 @@
 import type { AiInput, AiOutput } from "../types/index.js";
 import type { RouterDecision, RouterInput } from "../router/router.types.js";
 
+export interface PatientSummaryInput { milestone: string; facts: Readonly<Record<string, string | null>>; }
+export interface PatientSummaryOutput { summary: string; nextAction: string; shouldAppendConversationLog: boolean; }
+
 /** Stable categories for AI-service failures, independent of the selected provider. */
 export type AiGenerationErrorCode =
   | "configuration_error"
@@ -26,9 +29,11 @@ export interface AiGenerationError {
 /** Explicit success or failure result returned by every AI generation request. */
 export type AiGenerationResult = { ok: true; data: AiOutput } | { ok: false; error: AiGenerationError };
 export type AiRoutingGenerationResult = { ok: true; data: RouterDecision } | { ok: false; error: AiGenerationError };
+export type PatientSummaryResult = { ok: true; data: PatientSummaryOutput } | { ok: false; error: AiGenerationError };
 
 /** Internal provider contract used by the AI service to remain provider-independent. */
 export interface AiProvider {
   generate(input: AiInput): Promise<AiGenerationResult>;
   route(input: RouterInput): Promise<AiRoutingGenerationResult>;
+  summarize(input: PatientSummaryInput): Promise<PatientSummaryResult>;
 }

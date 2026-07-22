@@ -11,6 +11,7 @@ import type { MessageSender, MessageType } from "./message.js";
 import type { ClinicEntityId, IsoTimestamp, Language, Nullable, UUID } from "./shared.js";
 import type { BookingStep, WorkflowContext } from "./workflow.js";
 import type { UrgencyDecision } from "./urgency.js";
+import type { ConversationAssistance } from "./conversation-assistance.js";
 
 /** Severity classification recommended by the AI; workflow code owns all resulting actions. */
 export enum UrgencyLevel {
@@ -118,4 +119,6 @@ export interface AiOutput {
   shouldCreateLead: boolean;
   shouldScheduleAppointment: boolean;
   metadata: AiOutputMetadata;
+  /** Optional transport-neutral suggestions; null means no suggestions are useful for this reply. */
+  conversationAssistance: Nullable<ConversationAssistance>;
 }

@@ -77,6 +77,13 @@ export class PatientRepository {
     return mapPatient(response.data);
   }
 
+  async findPatientById(patientId: string): Promise<PersistenceResult<Patient | null>> {
+    const response = await this.#client.from<PatientRow>("patients").select("*").eq("id", patientId).maybeSingle();
+    if (response.error) return persistenceErrorFor(response.error, "Patient lookup failed.");
+    if (!response.data) return { ok: true, data: null };
+    return mapPatient(response.data);
+  }
+
   async createPatient(phone: string): Promise<PersistenceResult<Patient>> {
     const normalizedPhone = normalizePhone(phone);
     if (!normalizedPhone) return persistenceFailure("invalid_data", "Patient phone must contain 7 to 15 digits.");

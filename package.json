@@ -18,7 +18,11 @@
     "test:router": "node dist/router/deterministic-router.test.js",
     "test:ai-router": "node dist/router/ai-router.test.js",
     "ai:smoke-test": "tsx src/scripts/ai-service-smoke-test.ts",
-    "ai:chat": "tsx src/scripts/ai-chat.ts"
+    "ai:chat": "tsx src/scripts/ai-chat.ts",
+    "sheets:smoke-test": "tsx src/scripts/google-sheets-smoke-test.ts",
+    "sheets:patient-test": "tsx src/scripts/google-sheets-patient-test.ts",
+    "sheets:appointment-test": "tsx src/scripts/google-sheets-appointment-test.ts",
+    "summaries:test": "tsx src/scripts/summaries-test.ts"
   },
   "keywords": [],
   "author": "",
@@ -28,6 +32,7 @@
     "@supabase/supabase-js": "^2.110.7",
     "dotenv": "^17.4.2",
     "express": "^5.2.1",
+    "googleapis": "^173.0.0",
     "openai": "^6.48.0"
   },
   "devDependencies": {

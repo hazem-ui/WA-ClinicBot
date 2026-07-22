@@ -8,10 +8,12 @@ import { createPersistenceRepositories, type ConversationSnapshot } from "../dat
 import { transitionConversation } from "../engine/state-machine.js";
 import { env } from "../config/env.js";
 import { knowledgeService } from "../knowledge/index.js";
+import { googleSheetsService, PatientsDashboardSynchronizer, type PatientDashboardInput } from "../google-sheets/index.js";
 import { outboundMessageService } from "../messaging/index.js";
 import { routeDeterministically } from "../router/deterministic-router.js";
 import { ConversationState, Intent, type AiInput, type AiKnowledgeContext, type AiOutput, type AiPatientContext, type Patient } from "../types/index.js";
 import { logger } from "../utils/logger.js";
+import { recordMilestoneSummary } from "../services/milestone-summary.service.js";
 import type { NormalizedMessage } from "../whatsapp/whatsapp.types.js";
 import type { AiGenerationErrorCode } from "./types.js";
 
@@ -19,6 +21,7 @@ const HOLDING_REPLY = "One moment please 😊 Let me confirm that for you.";
 const ignoredSearchTerms = new Set([
   "a", "an", "and", "are", "at", "can", "do", "for", "how", "i", "in", "is", "me", "my", "of", "on", "please", "the", "to", "what", "where", "with", "you", "your"
 ]);
+const patientsDashboardSynchronizer = new PatientsDashboardSynchronizer(googleSheetsService);
 
 function searchTerms(text: string): string[] {
   return [...new Set(text.toLocaleLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [])]
@@ -127,6 +130,71 @@ function toAiPatientContext(patient: Patient): AiPatientContext {
     primaryInterestServiceId: patient.primaryInterestServiceId,
     communicationMode: patient.communicationMode
   };
+}
+
+function businessStatus(state: ConversationState): string {
+  switch (state) {
+    case ConversationState.New:
+    case ConversationState.AnsweringQuestions:
+      return "New Lead";
+    case ConversationState.CollectingInformation:
+    case ConversationState.Booking:
+      return "Booking in Progress";
+    case ConversationState.AwaitingConfirmation:
+      return "Awaiting Confirmation";
+    case ConversationState.WaitingForHuman:
+      return "Human Handling";
+    case ConversationState.Completed:
+    case ConversationState.Archived:
+      return "Completed";
+  }
+}
+
+function displayIntent(intent: Intent): string {
+  return intent.split("_").map((word) => word[0]?.toUpperCase() + word.slice(1)).join(" ");
+}
+
+function displayUrgency(level: AiOutput["urgency"]["level"]): string {
+  return level[0]?.toUpperCase() + level.slice(1);
+}
+
+async function buildPatientDashboardInput(patient: Patient, snapshot: ConversationSnapshot, output: AiOutput): Promise<PatientDashboardInput> {
+  const workflow = snapshot.workflowContext;
+  const serviceId = workflow.serviceId ?? patient.primaryInterestServiceId;
+  const branchId = workflow.branchId ?? patient.preferredBranchId;
+  const doctorId = workflow.doctorId ?? patient.preferredDoctorId;
+  const [service, branch, doctor] = await Promise.all([
+    serviceId ? knowledgeService.getServiceById(serviceId) : null,
+    branchId ? knowledgeService.getBranchById(branchId) : null,
+    doctorId ? knowledgeService.getDoctorById(doctorId) : null
+  ]);
+  const lastUpdated = snapshot.conversation.lastMessageAt ?? patient.updatedAt;
+  return {
+    patientId: patient.id,
+    fullName: workflow.patientName ?? patient.name ?? "",
+    phoneNumber: patient.phone,
+    currentStatus: businessStatus(snapshot.conversation.state),
+    currentIntent: displayIntent(output.intent),
+    urgency: displayUrgency(output.urgency.level),
+    interestedTreatment: service?.displayName ?? "",
+    preferredBranch: branch?.displayName ?? "",
+    preferredDoctor: doctor?.fullName ?? "",
+    preferredTime: workflow.preferredTime ?? patient.preferredAppointmentTime ?? "",
+    nextAppointment: "",
+    lastContact: lastUpdated,
+    lastUpdated,
+    nextAction: "",
+    summary: ""
+  };
+}
+
+/** Dashboard failure is deliberately isolated from the persisted conversation and outbound patient flow. */
+async function synchronizePatientDashboard(patient: Patient, snapshot: ConversationSnapshot, output: AiOutput): Promise<void> {
+  try {
+    await patientsDashboardSynchronizer.synchronize(await buildPatientDashboardInput(patient, snapshot, output));
+  } catch {
+    logger.warn("Patients sheet unavailable.");
+  }
 }
 
 /** Adjusts only the proposed conversation objective; the transition engine remains the authority that accepts it. */
@@ -260,6 +328,11 @@ class AiOrchestrator {
       });
       if (!saved.ok) return this.persistenceFailure(message, saved.error.code);
       logger.info("Conversation transition accepted and saved.");
+      void synchronizePatientDashboard(patientResult.data.patient, saved.data, urgencyAdjustedOutput);
+      if ((snapshot.conversation.state !== ConversationState.Booking && saved.data.conversation.state === ConversationState.Booking) || saved.data.conversation.state === ConversationState.Completed || saved.data.conversation.state === ConversationState.WaitingForHuman) {
+        const milestone = saved.data.conversation.state === ConversationState.Completed ? "conversation_completed" : saved.data.conversation.state === ConversationState.WaitingForHuman ? "human_handoff_created" : "booking_requested";
+        void recordMilestoneSummary({ milestone, patientId: patientResult.data.patient.id, conversationId: saved.data.conversation.id, patient: saved.data.workflowContext.patientName ?? patientResult.data.patient.name ?? "", started: saved.data.conversation.startedAt, ended: saved.data.conversation.lastMessageAt ?? message.timestamp, outcome: milestone, finalIntent: urgencyAdjustedOutput.intent, urgency: urgencyAdjustedOutput.urgency.level, humanHandoff: urgencyAdjustedOutput.requiresHumanHandoff ? "Yes" : "No", facts: { service: saved.data.workflowContext.serviceId, branch: saved.data.workflowContext.branchId, preferredTime: saved.data.workflowContext.preferredTime, intent: urgencyAdjustedOutput.intent } });
+      }
       return { replySource: "ai", output: urgencyAdjustedOutput, humanAttention: null, conversationId: snapshot.conversation.id };
     } catch (error) {
       return this.persistenceFailure(message, error instanceof Error ? error.name : "unexpected_error");

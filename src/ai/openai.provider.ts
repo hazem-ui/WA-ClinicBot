@@ -7,10 +7,13 @@ import OpenAI from "openai";
 import { env } from "../config/env.js";
 import { routingPrompt } from "../prompts/routing-prompt.js";
 import { systemPrompt } from "../prompts/system-prompt.js";
-import { BookingStep, ConversationState, Intent, UrgencyLevel, escalationActions, urgencyReasons, type AiInput, type AiKnowledgeReference, type AiOutput, type AiWorkflowContextPatch, type HumanHandoffReason, type UrgencyDecision } from "../types/index.js";
+import { patientSummaryPrompt } from "../prompts/patient-summary-prompt.js";
+import { BookingStep, ConversationState, Intent, UrgencyLevel, escalationActions, quickReplyTypes, urgencyReasons, type AiInput, type AiKnowledgeReference, type AiOutput, type AiWorkflowContextPatch, type ConversationAssistance, type HumanHandoffReason, type QuickReply, type UrgencyDecision } from "../types/index.js";
 import { logger } from "../utils/logger.js";
 import { routingReasonCodes, routingSources, workflowTypes, type RouterDecision, type RouterInput } from "../router/router.types.js";
-import type { AiGenerationError, AiGenerationErrorCode, AiGenerationResult, AiProvider, AiRoutingGenerationResult } from "./types.js";
+import type { AiGenerationError, AiGenerationErrorCode, AiGenerationResult, AiProvider, AiRoutingGenerationResult, PatientSummaryInput, PatientSummaryOutput, PatientSummaryResult } from "./types.js";
+
+const patientSummarySchema = { type: "object", additionalProperties: false, required: ["summary", "nextAction", "shouldAppendConversationLog"], properties: { summary: { type: "string", maxLength: 320 }, nextAction: { type: "string", maxLength: 120 }, shouldAppendConversationLog: { type: "boolean" } } } as const;
 
 const handoffReasons = [
   "diagnosis_request",
@@ -29,7 +32,7 @@ const aiOutputSchema = {
   additionalProperties: false,
   required: [
     "replyText", "intent", "language", "conversationState", "confidence", "requiresHumanHandoff", "handoffReason",
-    "proposedBookingStep", "workflowContextPatch", "workflowContextFieldsToClear", "allowBookingPause", "completionReason", "urgency", "knowledgeUsed", "followUpQuestion", "shouldCreateLead", "shouldScheduleAppointment", "metadata"
+    "proposedBookingStep", "workflowContextPatch", "workflowContextFieldsToClear", "allowBookingPause", "completionReason", "urgency", "knowledgeUsed", "followUpQuestion", "shouldCreateLead", "shouldScheduleAppointment", "metadata", "conversationAssistance"
   ],
   properties: {
     replyText: { type: "string" },
@@ -85,6 +88,34 @@ const aiOutputSchema = {
         needsClarification: { type: "boolean" },
         missingKnowledge: { type: "array", items: { $ref: "#/$defs/knowledgeReference" } }
       }
+    },
+    conversationAssistance: {
+      anyOf: [
+        {
+          type: "object",
+          additionalProperties: false,
+          required: ["quickReplies", "freeTextAvailable"],
+          properties: {
+            quickReplies: {
+              type: "array",
+              minItems: 1,
+              maxItems: 3,
+              items: {
+                type: "object",
+                additionalProperties: false,
+                required: ["label", "value", "type"],
+                properties: {
+                  label: { type: "string" },
+                  value: { type: "string" },
+                  type: { anyOf: [{ type: "string", enum: quickReplyTypes }, { type: "null" }] }
+                }
+              }
+            },
+            freeTextAvailable: { type: "boolean", enum: [true] }
+          }
+        },
+        { type: "null" }
+      ]
     }
   },
   $defs: {
@@ -177,6 +208,22 @@ function isUrgencyDecision(value: unknown): value is UrgencyDecision {
     && value.confidence <= 1;
 }
 
+function isQuickReply(value: unknown): value is QuickReply {
+  return isRecord(value)
+    && typeof value.label === "string"
+    && typeof value.value === "string"
+    && (value.type === null || (typeof value.type === "string" && quickReplyTypes.includes(value.type as QuickReply["type"] & string)));
+}
+
+function isConversationAssistance(value: unknown): value is ConversationAssistance {
+  return isRecord(value)
+    && Array.isArray(value.quickReplies)
+    && value.quickReplies.length >= 1
+    && value.quickReplies.length <= 3
+    && value.quickReplies.every(isQuickReply)
+    && value.freeTextAvailable === true;
+}
+
 function isAiOutput(value: unknown): value is AiOutput {
   if (!isRecord(value) || !isRecord(value.metadata)) return false;
   const validIntent = typeof value.intent === "string" && Object.values(Intent).includes(value.intent as Intent);
@@ -205,7 +252,12 @@ function isAiOutput(value: unknown): value is AiOutput {
     && typeof value.shouldCreateLead === "boolean"
     && typeof value.shouldScheduleAppointment === "boolean"
     && typeof value.metadata.needsClarification === "boolean"
-    && validMissingKnowledge;
+    && validMissingKnowledge
+    && (value.conversationAssistance === null || isConversationAssistance(value.conversationAssistance));
+}
+
+function isPatientSummaryOutput(value: unknown): value is PatientSummaryOutput {
+  return isRecord(value) && typeof value.summary === "string" && typeof value.nextAction === "string" && typeof value.shouldAppendConversationLog === "boolean";
 }
 
 function isRouterDecision(value: unknown): value is RouterDecision {
@@ -310,6 +362,18 @@ export class OpenAiProvider implements AiProvider {
     } catch (error) {
       return normalizeProviderFailure(error);
     }
+  }
+
+  /** Uses the same provider boundary for milestone-only CRM summaries, always on GPT-4o mini. */
+  async summarize(input: PatientSummaryInput): Promise<PatientSummaryResult> {
+    if (!env.openAiApiKey) return failure("configuration_error", "OPENAI_API_KEY is required before summary generation can be enabled.");
+    const client = new OpenAI({ apiKey: env.openAiApiKey, timeout: env.openAiTimeoutMs, maxRetries: 0 });
+    try {
+      const response = await client.responses.create({ model: "gpt-4o-mini", instructions: patientSummaryPrompt, input: JSON.stringify(input), text: { format: { type: "json_schema", name: "patient_summary", strict: true, schema: patientSummarySchema } } });
+      let parsed: unknown;
+      try { parsed = JSON.parse(response.output_text); } catch { return failure("malformed_response", "AI provider returned an unreadable summary response."); }
+      return isPatientSummaryOutput(parsed) ? { ok: true, data: parsed } : failure("malformed_response", "AI provider returned an invalid summary response.");
+    } catch (error) { return normalizeProviderFailure(error); }
   }
 
   /** Uses the same configured provider for strict routing classification without reply generation. */
