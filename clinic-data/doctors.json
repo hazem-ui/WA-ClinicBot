@@ -1,0 +1,96 @@
+[
+  {
+    "id": "doctor-maya-khoury",
+    "fullName": "Dr. Maya Khoury",
+    "professionalTitle": "DDS, General Dentist",
+    "specialty": "General Dentistry",
+    "qualifications": ["DDS, Lebanese University", "Continuing Education in Restorative Dentistry"],
+    "yearsOfExperience": 12,
+    "languagesSpoken": ["Arabic", "English", "French"],
+    "branchIds": ["branch-hamra", "branch-achrafieh"],
+    "workingSchedule": [
+      { "branchId": "branch-hamra", "days": ["Monday", "Wednesday", "Friday"], "hours": "9:00 AM – 5:00 PM" },
+      { "branchId": "branch-achrafieh", "days": ["Tuesday", "Thursday"], "hours": "10:00 AM – 6:00 PM" }
+    ],
+    "treatmentsPerformed": ["Dental check-ups", "Teeth cleaning", "Composite fillings", "Children's dentistry", "Preventive care"],
+    "shortBiography": "Dr. Maya Khoury focuses on gentle, preventive care and helping families feel at ease from their first visit onward.",
+    "profileImage": "doctor-maya-khoury.jpg",
+    "acceptingNewPatients": true,
+    "consultationAvailability": "Available for new-patient consultations at both branches."
+  },
+  {
+    "id": "doctor-karim-haddad",
+    "fullName": "Dr. Karim Haddad",
+    "professionalTitle": "DDS, Cosmetic Dentist",
+    "specialty": "Cosmetic Dentistry",
+    "qualifications": ["DDS, Saint Joseph University of Beirut", "Certificate in Digital Smile Design"],
+    "yearsOfExperience": 14,
+    "languagesSpoken": ["Arabic", "English", "French"],
+    "branchIds": ["branch-achrafieh"],
+    "workingSchedule": [
+      { "branchId": "branch-achrafieh", "days": ["Monday", "Tuesday", "Thursday"], "hours": "10:00 AM – 7:00 PM" },
+      { "branchId": "branch-achrafieh", "days": ["Saturday"], "hours": "10:00 AM – 2:00 PM" }
+    ],
+    "treatmentsPerformed": ["Teeth whitening", "Porcelain veneers", "Smile design", "Cosmetic bonding", "Dental photography consultations"],
+    "shortBiography": "Dr. Karim Haddad combines conservative cosmetic planning with digital tools to create natural-looking smiles.",
+    "profileImage": "doctor-karim-haddad.jpg",
+    "acceptingNewPatients": true,
+    "consultationAvailability": "Cosmetic consultations are available by appointment at Achrafieh."
+  },
+  {
+    "id": "doctor-nadine-salameh",
+    "fullName": "Dr. Nadine Salameh",
+    "professionalTitle": "DDS, MS, Prosthodontist",
+    "specialty": "Prosthodontics",
+    "qualifications": ["DDS, Lebanese University", "MS in Prosthodontics, Saint Joseph University of Beirut"],
+    "yearsOfExperience": 16,
+    "languagesSpoken": ["Arabic", "English", "French"],
+    "branchIds": ["branch-hamra"],
+    "workingSchedule": [
+      { "branchId": "branch-hamra", "days": ["Tuesday", "Wednesday", "Friday"], "hours": "10:00 AM – 6:00 PM" }
+    ],
+    "treatmentsPerformed": ["Crowns", "Bridges", "Dentures", "Implant-supported restorations", "Full-mouth rehabilitation"],
+    "shortBiography": "Dr. Nadine Salameh plans functional, durable restorations with close attention to comfort and aesthetics.",
+    "profileImage": "doctor-nadine-salameh.jpg",
+    "acceptingNewPatients": true,
+    "consultationAvailability": "Restorative and prosthodontic consultations are offered on scheduled Hamra clinic days."
+  },
+  {
+    "id": "doctor-ralph-mansour",
+    "fullName": "Dr. Ralph Mansour",
+    "professionalTitle": "DDS, MSc, Orthodontist",
+    "specialty": "Orthodontics",
+    "qualifications": ["DDS, Saint Joseph University of Beirut", "MSc in Orthodontics, University of Lyon"],
+    "yearsOfExperience": 11,
+    "languagesSpoken": ["Arabic", "English", "French"],
+    "branchIds": ["branch-hamra", "branch-achrafieh"],
+    "workingSchedule": [
+      { "branchId": "branch-hamra", "days": ["Monday", "Thursday"], "hours": "2:00 PM – 6:00 PM" },
+      { "branchId": "branch-achrafieh", "days": ["Wednesday", "Saturday"], "hours": "11:00 AM – 5:00 PM" }
+    ],
+    "treatmentsPerformed": ["Invisalign", "Metal braces", "Ceramic braces", "Retainers", "Orthodontic consultations"],
+    "shortBiography": "Dr. Ralph Mansour works with teenagers and adults seeking clear, realistic orthodontic plans and long-term retention.",
+    "profileImage": "doctor-ralph-mansour.jpg",
+    "acceptingNewPatients": true,
+    "consultationAvailability": "Orthodontic consultations are available at both branches on designated clinic days."
+  },
+  {
+    "id": "doctor-elias-maalouf",
+    "fullName": "Dr. Elias Maalouf",
+    "professionalTitle": "DDS, Oral Surgeon and Implantologist",
+    "specialty": "Oral Surgery / Implantology",
+    "qualifications": ["DDS, Lebanese University", "Postgraduate Diploma in Oral Implantology, University of Geneva"],
+    "yearsOfExperience": 18,
+    "languagesSpoken": ["Arabic", "English", "French"],
+    "branchIds": ["branch-hamra", "branch-achrafieh"],
+    "workingSchedule": [
+      { "branchId": "branch-hamra", "days": ["Monday", "Friday"], "hours": "10:00 AM – 4:00 PM" },
+      { "branchId": "branch-achrafieh", "days": ["Tuesday", "Thursday"], "hours": "1:00 PM – 7:00 PM" }
+    ],
+    "treatmentsPerformed": ["Dental implants", "Surgical extractions", "Wisdom tooth extraction", "Bone grafting", "Implant consultations"],
+    "shortBiography": "Dr. Elias Maalouf provides surgical and implant treatment with careful planning, clear aftercare guidance, and a calm chairside approach.",
+    "profileImage": "doctor-elias-maalouf.jpg",
+    "acceptingNewPatients": true,
+    "consultationAvailability": "Surgical and implant consultations are available at both branches by appointment."
+  }
+]

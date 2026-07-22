@@ -1,0 +1,24 @@
+{
+  "id": "clinic-dahekte-dental",
+  "name": "Dahekte Dental Clinic",
+  "tagline": "Thoughtful dentistry for every smile.",
+  "shortDescription": "A modern, cosmetic-leaning dental clinic in Beirut for families, professionals, and patients seeking confident, healthy smiles.",
+  "longDescription": "Dahekte Dental Clinic combines attentive general dentistry with modern cosmetic and orthodontic care. Our team takes time to explain options clearly and create calm, personalized treatment plans for patients of all ages.",
+  "positioning": "Modern cosmetic-leaning general dental clinic",
+  "targetAudiences": ["Families", "Young professionals", "Cosmetic patients", "Invisalign patients"],
+  "brandVoice": ["Professional", "Friendly", "Calm", "Premium but approachable"],
+  "phoneNumbers": ["+961 1 745 820", "+961 1 745 821"],
+  "whatsAppNumber": "+961 70 745 820",
+  "email": "hello@dahektedental.example",
+  "website": "https://www.dahektedental.example",
+  "socialMedia": {
+    "instagram": "https://www.instagram.com/dahektedental",
+    "facebook": "https://www.facebook.com/dahektedental"
+  },
+  "acceptedLanguages": ["Arabic", "English", "French"],
+  "supportedCommunicationChannels": ["WhatsApp", "Phone", "Email"],
+  "timezone": "Asia/Beirut",
+  "country": "Lebanon",
+  "city": "Beirut",
+  "defaultCurrency": "USD"
+}

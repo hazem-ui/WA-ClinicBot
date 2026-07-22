@@ -1,0 +1,13 @@
+{
+  "supportedInsuranceProviders": [
+    { "id": "insurance-mednet", "name": "MedNet Lebanon", "coverageHandling": "verification_required" },
+    { "id": "insurance-neuron", "name": "Neuron Lebanon", "coverageHandling": "verification_required" },
+    { "id": "insurance-nextcare", "name": "Nextcare Lebanon", "coverageHandling": "verification_required" }
+  ],
+  "directBillingAvailability": "Direct billing may be available for eligible plans after benefit verification and clinic approval.",
+  "reimbursementOnlyProviders": ["Other insurance providers not listed above"],
+  "commonlyExcludedTreatments": ["Teeth whitening", "Porcelain veneers", "Invisalign", "Cosmetic bonding"],
+  "verificationRequirements": ["Valid insurance card", "Government-issued identification", "Plan details before treatment"],
+  "patientResponsibilities": ["Confirm benefits with the insurer", "Pay deductibles, co-payments, or uncovered amounts", "Obtain referrals or approvals when their plan requires them"],
+  "coverageUncertaintyNote": "Coverage varies by plan, treatment, annual limit, and pre-approval requirements. The clinic can assist with verification but cannot guarantee insurer reimbursement."
+}

@@ -1,0 +1,7 @@
+# Keeps local dependencies, secrets, and build artifacts out of version control.
+# Source code, documentation, and configuration templates remain trackable.
+# Add future generated artifacts here as integrations are introduced.
+node_modules/
+dist/
+.env
+

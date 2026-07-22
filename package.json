@@ -1,0 +1,39 @@
+{
+  "name": "wa-dental-bot",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/server.js",
+  "directories": {
+    "doc": "docs",
+    "test": "tests"
+  },
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "node dist/server.js",
+    "build": "tsc",
+    "test": "npm run build && npm run test:state-machine && npm run test:persistence && npm run test:router && npm run test:ai-router",
+    "test:state-machine": "node dist/engine/state-machine.test.js",
+    "test:persistence": "node dist/database/persistence.test.js",
+    "test:router": "node dist/router/deterministic-router.test.js",
+    "test:ai-router": "node dist/router/ai-router.test.js",
+    "ai:smoke-test": "tsx src/scripts/ai-service-smoke-test.ts",
+    "ai:chat": "tsx src/scripts/ai-chat.ts"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "description": "Initial TypeScript scaffold for a WhatsApp dental clinic assistant.",
+  "dependencies": {
+    "@supabase/supabase-js": "^2.110.7",
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1",
+    "openai": "^6.48.0"
+  },
+  "devDependencies": {
+    "@types/express": "^5.0.6",
+    "@types/node": "^26.1.1",
+    "tsx": "^4.23.1",
+    "typescript": "^7.0.2"
+  }
+}

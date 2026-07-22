@@ -1,0 +1,52 @@
+[
+  {
+    "id": "branch-hamra",
+    "displayName": "Dahekte Dental Clinic — Hamra",
+    "address": "Abdel Aziz Street, Al Makhzoumi Building, 3rd Floor, Hamra, Beirut, Lebanon",
+    "googleMapsUrl": "https://maps.google.com/?q=Abdel+Aziz+Street+Hamra+Beirut",
+    "phoneNumber": "+961 1 745 820",
+    "email": "hamra@dahektedental.example",
+    "openingHours": {
+      "monday": "9:00 AM – 6:00 PM",
+      "tuesday": "9:00 AM – 6:00 PM",
+      "wednesday": "9:00 AM – 6:00 PM",
+      "thursday": "9:00 AM – 6:00 PM",
+      "friday": "9:00 AM – 6:00 PM",
+      "saturday": "9:00 AM – 2:00 PM",
+      "sunday": "Closed"
+    },
+    "emergencyAvailability": "Urgent same-day appointments may be available during opening hours; please call first.",
+    "parkingInstructions": "Paid street parking and nearby public parking are available on Abdel Aziz Street.",
+    "wheelchairAccessible": true,
+    "elevatorAvailable": true,
+    "nearbyLandmark": "A short walk from the American University of Beirut main gate.",
+    "acceptedPaymentMethods": ["Cash", "Credit card", "Bank transfer"],
+    "languagesSupported": ["Arabic", "English", "French"],
+    "patientNotes": "Please arrive 10 minutes early for a first visit to complete your patient form."
+  },
+  {
+    "id": "branch-achrafieh",
+    "displayName": "Dahekte Dental Clinic — Achrafieh",
+    "address": "Sassine Square, Beirut Heritage Building, 2nd Floor, Achrafieh, Beirut, Lebanon",
+    "googleMapsUrl": "https://maps.google.com/?q=Sassine+Square+Achrafieh+Beirut",
+    "phoneNumber": "+961 1 745 821",
+    "email": "achrafieh@dahektedental.example",
+    "openingHours": {
+      "monday": "10:00 AM – 7:00 PM",
+      "tuesday": "10:00 AM – 7:00 PM",
+      "wednesday": "10:00 AM – 7:00 PM",
+      "thursday": "10:00 AM – 7:00 PM",
+      "friday": "10:00 AM – 7:00 PM",
+      "saturday": "9:00 AM – 2:00 PM",
+      "sunday": "Closed"
+    },
+    "emergencyAvailability": "Urgent same-day appointments may be available during opening hours; please call first.",
+    "parkingInstructions": "Valet parking is available at the building entrance; limited paid street parking is nearby.",
+    "wheelchairAccessible": true,
+    "elevatorAvailable": true,
+    "nearbyLandmark": "Across from Sassine Square and close to ABC Achrafieh.",
+    "acceptedPaymentMethods": ["Cash", "Credit card", "Bank transfer"],
+    "languagesSupported": ["Arabic", "English", "French"],
+    "patientNotes": "Please notify reception in advance if you need step-free assistance on arrival."
+  }
+]

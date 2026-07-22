@@ -1,0 +1,48 @@
+{
+  "appointmentBooking": {
+    "consultationBooking": "Consultations are booked in advance by WhatsApp, phone, or email.",
+    "specialistConsultation": "Specialist appointments are scheduled according to the relevant doctor's clinic days.",
+    "emergencyAppointments": "Urgent same-day assessment may be available during branch opening hours; patients should call first.",
+    "sameDayAppointments": "Same-day appointments depend on clinical priority and availability.",
+    "walkIns": "Walk-ins are welcome when capacity allows, but booked appointments receive priority."
+  },
+  "cancellation": {
+    "noticeRequired": "Please give at least 24 hours' notice when cancelling an appointment.",
+    "missedAppointments": "Missed appointments without notice may require a deposit before a future booking.",
+    "repeatedNoShows": "Repeated missed appointments may limit advance booking privileges."
+  },
+  "rescheduling": {
+    "allowed": true,
+    "minimumNotice": "24 hours",
+    "emergencyExceptions": "Short-notice rescheduling may be considered for genuine emergencies, subject to availability."
+  },
+  "lateArrivals": {
+    "gracePeriod": "10 minutes",
+    "reducedAppointmentDuration": "Arrivals beyond the grace period may have a shorter visit if the schedule permits.",
+    "possibleRescheduling": "The clinic may need to reschedule a late arrival to avoid delaying other patients."
+  },
+  "payments": {
+    "acceptedMethods": ["Cash", "Credit card", "Bank transfer"],
+    "deposits": "A deposit may be requested for specialist, lengthy, or laboratory-based appointments.",
+    "installments": "Installment arrangements may be discussed for comprehensive treatment plans before treatment begins.",
+    "financingAvailability": "The clinic does not offer in-house financing.",
+    "refunds": "Refunds are reviewed individually for prepaid treatment not yet provided; laboratory and completed clinical work may be non-refundable."
+  },
+  "appointmentConfirmation": {
+    "reminderTiming": "A reminder is normally sent about 24 hours before the appointment.",
+    "confirmationChannel": "WhatsApp confirmation is preferred when available.",
+    "unconfirmedAppointments": "If no confirmation is received, the reception team may contact the patient; appointments are not automatically cancelled without review."
+  },
+  "emergencyPolicy": {
+    "clinicAvailability": "The clinic can assess urgent dental concerns during branch opening hours only.",
+    "immediatePhoneContact": ["Severe dental pain", "Rapidly increasing swelling", "Dental trauma", "Bleeding after a dental procedure"],
+    "emergencyMedicalServices": ["Difficulty breathing or swallowing", "Chest pain", "Severe allergic reaction", "Major facial trauma", "Uncontrolled bleeding"]
+  },
+  "generalPatientPreparation": {
+    "consultation": "Bring relevant medical information, medications, and recent dental X-rays if available.",
+    "cleaning": "Continue normal brushing and flossing before your visit.",
+    "whitening": "A consultation is required before whitening; mention any tooth sensitivity.",
+    "surgery": "Provide a complete medical and medication history before a surgical appointment.",
+    "sedation": "Sedation is not offered as a routine in-clinic service; any special needs require advance discussion with the dentist."
+  }
+}

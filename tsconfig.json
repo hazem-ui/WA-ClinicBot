@@ -1,0 +1,12 @@
+// TypeScript configuration for the Node.js service.
+// It emits modern ECMAScript modules to the dist directory.
+// Strict checking is enabled before application behavior is added.
+{
+  "compilerOptions": {
+    "target": "ES2022", "module": "NodeNext", "moduleResolution": "NodeNext",
+    "outDir": "dist", "rootDir": "src", "strict": true,
+    "esModuleInterop": true, "skipLibCheck": true
+  },
+  "include": ["src/**/*.ts"]
+}
+
