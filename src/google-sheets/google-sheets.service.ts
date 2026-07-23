@@ -61,6 +61,14 @@ export class GoogleSheetsService {
     if (!worksheet.ok) return worksheet;
     return this.client.updateWorksheetCells(worksheet.data.name, rowNumber, updates);
   }
+
+  async setupWorksheet(name: string, headers: readonly string[], hiddenColumnIndex: number): Promise<GoogleSheetsResult<"created" | "renamed" | "configured">> {
+    const spreadsheet = await this.getSpreadsheet();
+    if (!spreadsheet.ok) return spreadsheet;
+    const defaultSheet = spreadsheet.data.worksheetNames.includes("Sheet1") ? await this.getWorksheetValues("Sheet1") : null;
+    const renameSheetId = !spreadsheet.data.worksheetNames.includes(name) && defaultSheet?.ok && defaultSheet.data.rows.length === 0 ? 0 : null;
+    return this.client.setupWorksheet(name, headers, hiddenColumnIndex, renameSheetId);
+  }
 }
 
 /** Public singleton for future synchronization services. */

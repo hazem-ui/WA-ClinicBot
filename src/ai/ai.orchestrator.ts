@@ -150,12 +150,43 @@ function businessStatus(state: ConversationState): string {
   }
 }
 
+/** Awaiting confirmation is reachable only from booking; preserve the engine's lifecycle rather than weakening it. */
+function alignBookingProposal(output: AiOutput, snapshot: ConversationSnapshot): AiOutput {
+  return output.conversationState === ConversationState.AwaitingConfirmation
+    && snapshot.conversation.state !== ConversationState.Booking
+    ? { ...output, conversationState: ConversationState.Booking }
+    : output;
+}
+
 function displayIntent(intent: Intent): string {
   return intent.split("_").map((word) => word[0]?.toUpperCase() + word.slice(1)).join(" ");
 }
 
 function displayUrgency(level: AiOutput["urgency"]["level"]): string {
   return level[0]?.toUpperCase() + level.slice(1);
+}
+
+function formatPreferredTime(date: string | null, time: string | null): string {
+  if (!date && !time) return "";
+  const formattedTime = time?.match(/^(\d{1,2}):(\d{2})$/)
+    ? (() => { const hour = Number(time.slice(0, time.indexOf(":"))); return `${((hour + 11) % 12) + 1}:${time.slice(time.indexOf(":") + 1)} ${hour >= 12 ? "PM" : "AM"}`; })()
+    : time ?? "";
+  return date && formattedTime ? `${date}, ${formattedTime}` : date ?? formattedTime;
+}
+
+/** Rejected proposals never become patient-facing state or confirmation claims. */
+function rejectedTransitionOutput(output: AiOutput, snapshot: ConversationSnapshot): AiOutput {
+  return {
+    ...output,
+    replyText: "Thanks, I’ve noted the details so far. We’ll continue with the remaining booking details.",
+    conversationState: snapshot.conversation.state,
+    proposedBookingStep: snapshot.bookingStep,
+    workflowContextPatch: {},
+    workflowContextFieldsToClear: [],
+    completionReason: null,
+    shouldScheduleAppointment: false,
+    followUpQuestion: null
+  };
 }
 
 async function buildPatientDashboardInput(patient: Patient, snapshot: ConversationSnapshot, output: AiOutput): Promise<PatientDashboardInput> {
@@ -173,18 +204,39 @@ async function buildPatientDashboardInput(patient: Patient, snapshot: Conversati
     patientId: patient.id,
     fullName: workflow.patientName ?? patient.name ?? "",
     phoneNumber: patient.phone,
-    currentStatus: businessStatus(snapshot.conversation.state),
+    currentStatus: output.intent === Intent.BookAppointment && snapshot.conversation.state === ConversationState.Completed
+      ? "Booking Requested"
+      : businessStatus(snapshot.conversation.state),
     currentIntent: displayIntent(output.intent),
     urgency: displayUrgency(output.urgency.level),
     interestedTreatment: service?.displayName ?? "",
     preferredBranch: branch?.displayName ?? "",
     preferredDoctor: doctor?.fullName ?? "",
-    preferredTime: workflow.preferredTime ?? patient.preferredAppointmentTime ?? "",
+    preferredTime: formatPreferredTime(workflow.preferredDate, workflow.preferredTime ?? patient.preferredAppointmentTime),
     nextAppointment: "",
     lastContact: lastUpdated,
-    lastUpdated,
-    nextAction: "",
-    summary: ""
+    lastUpdated
+  };
+}
+
+/** Converts internal workflow identifiers into the factual receptionist language needed by the milestone summarizer. */
+async function buildMilestoneFacts(snapshot: ConversationSnapshot, output: AiOutput): Promise<Readonly<Record<string, string | null>>> {
+  const workflow = snapshot.workflowContext;
+  const [service, branch, doctor] = await Promise.all([
+    workflow.serviceId ? knowledgeService.getServiceById(workflow.serviceId) : null,
+    workflow.branchId ? knowledgeService.getBranchById(workflow.branchId) : null,
+    workflow.doctorId ? knowledgeService.getDoctorById(workflow.doctorId) : null
+  ]);
+  return {
+    patientName: workflow.patientName,
+    service: service?.displayName ?? null,
+    branch: branch?.displayName ?? null,
+    doctor: doctor?.fullName ?? null,
+    preferredDate: workflow.preferredDate,
+    preferredTime: workflow.preferredTime,
+    appointmentReason: workflow.appointmentReason,
+    notes: workflow.notes,
+    intent: output.intent
   };
 }
 
@@ -195,6 +247,38 @@ async function synchronizePatientDashboard(patient: Patient, snapshot: Conversat
   } catch {
     logger.warn("Patients sheet unavailable.");
   }
+}
+
+function milestoneFor(previous: ConversationState, next: ConversationState): "booking_requested" | "conversation_completed" | "human_handoff_created" | null {
+  if (previous !== ConversationState.AwaitingConfirmation && next === ConversationState.AwaitingConfirmation) return "booking_requested";
+  if (previous !== ConversationState.Completed && next === ConversationState.Completed) return "conversation_completed";
+  if (previous !== ConversationState.WaitingForHuman && next === ConversationState.WaitingForHuman) return "human_handoff_created";
+  return null;
+}
+
+/** Keeps the patient projection available before its milestone summary updates the same reporting surface. */
+async function synchronizeMilestoneReporting(
+  patient: Patient,
+  snapshot: ConversationSnapshot,
+  output: AiOutput,
+  milestone: "booking_requested" | "conversation_completed" | "human_handoff_created",
+  messageTimestamp: string
+): Promise<void> {
+  await synchronizePatientDashboard(patient, snapshot, output);
+  const facts = await buildMilestoneFacts(snapshot, output);
+  await recordMilestoneSummary({
+    milestone,
+    patientId: patient.id,
+    conversationId: snapshot.conversation.id,
+    patient: snapshot.workflowContext.patientName ?? patient.name ?? "",
+    started: snapshot.conversation.startedAt,
+    ended: snapshot.conversation.lastMessageAt ?? messageTimestamp,
+    outcome: milestone,
+    finalIntent: output.intent,
+    urgency: output.urgency.level,
+    humanHandoff: output.requiresHumanHandoff ? "Yes" : "No",
+    facts
+  });
 }
 
 /** Adjusts only the proposed conversation objective; the transition engine remains the authority that accepts it. */
@@ -302,7 +386,7 @@ class AiOrchestrator {
         return { replySource: "holding", output: null, humanAttention, conversationId: snapshot.conversation.id };
       }
 
-      const urgencyAdjustedOutput = applyUrgencyObjective(result.data);
+      const urgencyAdjustedOutput = alignBookingProposal(applyUrgencyObjective(result.data), snapshot);
       logger.info(`Urgency objective adjusted: action=${result.data.urgency.escalationAction}.`);
       const transition = transitionConversation({
         currentState: snapshot.conversation.state,
@@ -317,7 +401,7 @@ class AiOrchestrator {
       });
       if (!transition.accepted) {
         logger.warn(`Conversation transition rejected: reason=${transition.rejectionReason ?? "unspecified"}.`);
-        return { replySource: "ai", output: urgencyAdjustedOutput, humanAttention: null, conversationId: snapshot.conversation.id };
+        return { replySource: "ai", output: rejectedTransitionOutput(urgencyAdjustedOutput, snapshot), humanAttention: null, conversationId: snapshot.conversation.id };
       }
 
       const saved = await repositories.conversations.updateConversationWorkflow({
@@ -328,11 +412,9 @@ class AiOrchestrator {
       });
       if (!saved.ok) return this.persistenceFailure(message, saved.error.code);
       logger.info("Conversation transition accepted and saved.");
-      void synchronizePatientDashboard(patientResult.data.patient, saved.data, urgencyAdjustedOutput);
-      if ((snapshot.conversation.state !== ConversationState.Booking && saved.data.conversation.state === ConversationState.Booking) || saved.data.conversation.state === ConversationState.Completed || saved.data.conversation.state === ConversationState.WaitingForHuman) {
-        const milestone = saved.data.conversation.state === ConversationState.Completed ? "conversation_completed" : saved.data.conversation.state === ConversationState.WaitingForHuman ? "human_handoff_created" : "booking_requested";
-        void recordMilestoneSummary({ milestone, patientId: patientResult.data.patient.id, conversationId: saved.data.conversation.id, patient: saved.data.workflowContext.patientName ?? patientResult.data.patient.name ?? "", started: saved.data.conversation.startedAt, ended: saved.data.conversation.lastMessageAt ?? message.timestamp, outcome: milestone, finalIntent: urgencyAdjustedOutput.intent, urgency: urgencyAdjustedOutput.urgency.level, humanHandoff: urgencyAdjustedOutput.requiresHumanHandoff ? "Yes" : "No", facts: { service: saved.data.workflowContext.serviceId, branch: saved.data.workflowContext.branchId, preferredTime: saved.data.workflowContext.preferredTime, intent: urgencyAdjustedOutput.intent } });
-      }
+      const milestone = milestoneFor(snapshot.conversation.state, saved.data.conversation.state);
+      if (milestone) void synchronizeMilestoneReporting(patientResult.data.patient, saved.data, urgencyAdjustedOutput, milestone, message.timestamp).catch(() => logger.warn("Milestone reporting unavailable."));
+      else void synchronizePatientDashboard(patientResult.data.patient, saved.data, urgencyAdjustedOutput);
       return { replySource: "ai", output: urgencyAdjustedOutput, humanAttention: null, conversationId: snapshot.conversation.id };
     } catch (error) {
       return this.persistenceFailure(message, error instanceof Error ? error.name : "unexpected_error");

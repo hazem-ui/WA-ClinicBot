@@ -29,6 +29,7 @@ class InMemoryPatientsWorksheet implements PatientsWorksheetGateway {
   }
 
   rowCount(): number { return this.rows.length - 1; }
+  value(header: string): string { return this.rows[1]?.[headers.indexOf(header)] ?? ""; }
 }
 
 const initial = {
@@ -45,8 +46,6 @@ const initial = {
   nextAppointment: "",
   lastContact: "2026-07-22T10:00:00.000Z",
   lastUpdated: "2026-07-22T10:00:00.000Z",
-  nextAction: "",
-  summary: ""
 };
 
 async function run(): Promise<void> {
@@ -54,7 +53,9 @@ async function run(): Promise<void> {
   const synchronizer = new PatientsDashboardSynchronizer(worksheet);
   const [created, unchanged] = await Promise.all([synchronizer.synchronize(initial), synchronizer.synchronize(initial)]);
   const updated = await synchronizer.synchronize({ ...initial, preferredTime: "Tomorrow afternoon", lastUpdated: "2026-07-22T11:00:00.000Z" });
-  if (!created.ok || created.data !== "created" || !unchanged.ok || unchanged.data !== "unchanged" || !updated.ok || updated.data !== "updated" || worksheet.rowCount() !== 1) {
+  const summarySaved = await synchronizer.synchronize({ ...initial, summary: "Whitening request. Awaiting confirmation.", nextAction: "Confirm availability before offering an appointment." });
+  const routineUpdate = await synchronizer.synchronize({ ...initial, preferredTime: "Tomorrow afternoon", lastUpdated: "2026-07-22T11:00:00.000Z" });
+  if (!created.ok || created.data !== "created" || !unchanged.ok || unchanged.data !== "unchanged" || !updated.ok || updated.data !== "updated" || !summarySaved.ok || summarySaved.data !== "updated" || !routineUpdate.ok || routineUpdate.data !== "updated" || worksheet.rowCount() !== 1 || worksheet.value("Summary") !== "Whitening request. Awaiting confirmation." || worksheet.value("Next Action") !== "Confirm availability before offering an appointment.") {
     throw new Error("Patients dashboard synchronization validation failed.");
   }
   console.log("Development-only Patients dashboard test succeeded: one row, unchanged skip, and update verified.");

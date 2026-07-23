@@ -43,8 +43,9 @@ export interface PatientDashboardInput {
   nextAppointment: string;
   lastContact: string;
   lastUpdated: string;
-  nextAction: string;
-  summary: string;
+  /** Omitted during ordinary runtime synchronization so the milestone summary service remains their writer. */
+  nextAction?: string;
+  summary?: string;
 }
 
 export type PatientDashboardSyncOutcome = "created" | "updated" | "unchanged";
@@ -56,7 +57,7 @@ export interface PatientsWorksheetGateway {
   updateWorksheetCells(name: string, rowNumber: number, updates: readonly GoogleWorksheetCellUpdate[]): Promise<GoogleSheetsResult<void>>;
 }
 
-function valuesFor(input: PatientDashboardInput): Readonly<Record<(typeof synchronizedHeaders)[number], string>> {
+function valuesFor(input: PatientDashboardInput): Readonly<Record<(typeof synchronizedHeaders)[number], string | undefined>> {
   return {
     "Full Name": input.fullName,
     "Phone Number": input.phoneNumber,
@@ -128,7 +129,7 @@ export class PatientsDashboardSynchronizer {
 
     const dashboardValues = valuesFor(input);
     if (matchingRows.length === 0) {
-      const appendedRow = patientHeaders.map((header) => header === "Reception Notes" ? "" : dashboardValues[header as (typeof synchronizedHeaders)[number]]);
+      const appendedRow = patientHeaders.map((header) => header === "Reception Notes" ? "" : dashboardValues[header as (typeof synchronizedHeaders)[number]] ?? "");
       const created = await this.sheets.appendWorksheetRow(patientsWorksheetName, appendedRow);
       if (!created.ok) {
         logger.warn("Patients sheet unavailable.");
@@ -142,7 +143,7 @@ export class PatientsDashboardSynchronizer {
     const updates = synchronizedHeaders.flatMap((header) => {
       const columnIndex = indexes.get(header)!;
       const value = dashboardValues[header];
-      return (matching.row[columnIndex] ?? "") === value ? [] : [{ columnIndex, value }];
+      return value === undefined || (matching.row[columnIndex] ?? "") === value ? [] : [{ columnIndex, value }];
     });
     if (updates.length === 0) {
       logger.info("Patients dashboard patient unchanged.");

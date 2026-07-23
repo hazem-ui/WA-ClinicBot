@@ -108,6 +108,37 @@ assert.equal(patched.updatedContext.notes, "Existing note");
 assert.deepEqual(originalContext, originalSnapshot);
 assert.notEqual(patched.updatedContext, originalContext);
 
+const completeFactPatch = transition({
+  currentState: ConversationState.Booking,
+  currentContext: context(),
+  currentBookingStep: null,
+  proposedState: ConversationState.Booking,
+  contextPatch: {
+    serviceId: "service-whitening",
+    branchId: "branch-achrafieh",
+    doctorId: "doctor-salim",
+    doctorPreferenceRequired: true,
+    preferredDate: "tomorrow",
+    preferredTime: "14:00",
+    patientName: "Maya",
+    appointmentReason: "Whitening consultation",
+    notes: "Asked about pricing"
+  }
+});
+assert.equal(completeFactPatch.accepted, true);
+assert.deepEqual(completeFactPatch.updatedContext, {
+  bookingStep: BookingStep.Review,
+  serviceId: "service-whitening",
+  branchId: "branch-achrafieh",
+  doctorId: "doctor-salim",
+  doctorPreferenceRequired: true,
+  preferredDate: "tomorrow",
+  preferredTime: "14:00",
+  patientName: "Maya",
+  appointmentReason: "Whitening consultation",
+  notes: "Asked about pricing"
+});
+
 const archived = transition({ currentState: ConversationState.Archived, proposedState: ConversationState.Booking });
 assert.equal(archived.accepted, false);
 assert.equal(archived.nextState, ConversationState.Archived);

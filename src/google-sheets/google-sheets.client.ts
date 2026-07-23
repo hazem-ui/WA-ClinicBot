@@ -144,4 +144,27 @@ export class GoogleSheetsClient {
       return providerFailure(error);
     }
   }
+
+  async setupWorksheet(name: string, headers: readonly string[], hiddenColumnIndex: number, renameSheetId: number | null): Promise<GoogleSheetsResult<"created" | "renamed" | "configured">> {
+    const authenticated = await this.authenticate();
+    if (!authenticated.ok) return authenticated;
+    try {
+      const metadata = await this.sheets!.spreadsheets.get({ spreadsheetId: env.googleSheetId!, fields: "sheets.properties(sheetId,title)" });
+      const existing = metadata.data.sheets?.find((sheet) => sheet.properties?.title === name);
+      const requests: object[] = [];
+      if (!existing && renameSheetId !== null) requests.push({ updateSheetProperties: { properties: { sheetId: renameSheetId, title: name }, fields: "title" } });
+      else if (!existing) requests.push({ addSheet: { properties: { title: name } } });
+      if (requests.length > 0) await this.sheets!.spreadsheets.batchUpdate({ spreadsheetId: env.googleSheetId!, requestBody: { requests } });
+      const refreshed = await this.sheets!.spreadsheets.get({ spreadsheetId: env.googleSheetId!, fields: "sheets.properties(sheetId,title)" });
+      const sheetId = refreshed.data.sheets?.find((sheet) => sheet.properties?.title === name)?.properties?.sheetId;
+      if (sheetId === undefined) return googleSheetsFailure("worksheet_not_found", "The requested worksheet was not found.");
+      await this.sheets!.spreadsheets.values.update({ spreadsheetId: env.googleSheetId!, range: `${quotedWorksheetName(name)}!1:1`, valueInputOption: "RAW", requestBody: { values: [[...headers]] } });
+      await this.sheets!.spreadsheets.batchUpdate({ spreadsheetId: env.googleSheetId!, requestBody: { requests: [
+        { repeatCell: { range: { sheetId, startRowIndex: 0, endRowIndex: 1 }, cell: { userEnteredFormat: { textFormat: { bold: true } } }, fields: "userEnteredFormat.textFormat.bold" } },
+        { updateSheetProperties: { properties: { sheetId, gridProperties: { frozenRowCount: 1 } }, fields: "gridProperties.frozenRowCount" } },
+        { updateDimensionProperties: { range: { sheetId, dimension: "COLUMNS", startIndex: hiddenColumnIndex, endIndex: hiddenColumnIndex + 1 }, properties: { hiddenByUser: true }, fields: "hiddenByUser" } }
+      ] } });
+      return { ok: true, data: existing ? "configured" : renameSheetId !== null ? "renamed" : "created" };
+    } catch (error) { return providerFailure(error); }
+  }
 }

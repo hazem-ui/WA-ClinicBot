@@ -32,6 +32,20 @@ async function findRow(sheet: string, header: string, value: string): Promise<{ 
   return index < 0 ? null : { headers, row: rows[index], rowNumber: index + 2 };
 }
 
+function conversationLogValues(context: MilestoneSummaryContext, summary: string): Readonly<Record<string, string>> {
+  return {
+    Patient: context.patient,
+    Started: context.started,
+    Ended: context.ended,
+    Outcome: context.outcome,
+    "Final Intent": context.finalIntent,
+    Urgency: context.urgency,
+    "Human Handoff": context.humanHandoff,
+    Summary: summary,
+    "Hidden Conversation ID": context.conversationId
+  };
+}
+
 /** Generates one GPT-4o-mini summary only for an approved milestone, then updates reporting sheets best-effort. */
 export async function recordMilestoneSummary(context: MilestoneSummaryContext): Promise<void> {
   const summary = await aiService.summarize({ milestone: context.milestone, facts: context.facts });
@@ -46,17 +60,20 @@ export async function recordMilestoneSummary(context: MilestoneSummaryContext): 
       });
       if (updates.length > 0) await googleSheetsService.updateWorksheetCells(patientSheet, patient.rowNumber, updates);
     }
-    if (!summary.data.shouldAppendConversationLog) return;
+    const logValues = conversationLogValues(context, summary.data.summary);
     const existing = await findRow(conversationSheet, "Hidden Conversation ID", context.conversationId);
-    if (existing) return;
+    if (existing) {
+      const updates = existing.headers.flatMap((header, columnIndex) => {
+        const value = logValues[header.trim()];
+        return value !== undefined && (existing.row[columnIndex] ?? "") !== value ? [{ columnIndex, value }] : [];
+      });
+      if (updates.length > 0) await googleSheetsService.updateWorksheetCells(conversationSheet, existing.rowNumber, updates);
+      return;
+    }
     const values = await googleSheetsService.getWorksheetValues(conversationSheet);
     if (!values.ok || values.data.rows.length === 0) return;
     const headers = values.data.rows[0];
-    const row = headers.map((header) => ({
-      Patient: context.patient, Started: context.started, Ended: context.ended, Outcome: context.outcome,
-      "Final Intent": context.finalIntent, Urgency: context.urgency, "Human Handoff": context.humanHandoff,
-      Summary: summary.data.summary, "Hidden Conversation ID": context.conversationId
-    }[header] ?? ""));
+    const row = headers.map((header) => logValues[header] ?? "");
     await googleSheetsService.appendWorksheetRow(conversationSheet, row);
   } catch {
     logger.warn("Milestone summary synchronization failed.");

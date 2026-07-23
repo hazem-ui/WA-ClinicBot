@@ -22,6 +22,7 @@
     "sheets:smoke-test": "tsx src/scripts/google-sheets-smoke-test.ts",
     "sheets:patient-test": "tsx src/scripts/google-sheets-patient-test.ts",
     "sheets:appointment-test": "tsx src/scripts/google-sheets-appointment-test.ts",
+    "sheets:setup": "tsx src/scripts/google-sheets-setup.ts",
     "summaries:test": "tsx src/scripts/summaries-test.ts"
   },
   "keywords": [],

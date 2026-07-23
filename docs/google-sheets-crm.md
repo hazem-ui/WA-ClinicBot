@@ -66,6 +66,8 @@ AI-owned fields are recommendations or concise business descriptions and must be
 
 The Patients dashboard uses the phone number as its business key: a matching phone updates one existing row, while no match appends one row. Before updating, synchronization compares only the dashboard-owned columns and skips an unchanged row. It never reads or overwrites Reception Notes. Google Sheets is non-authoritative, so an unavailable sheet is logged and never blocks Supabase persistence, AI, workflow, or patient messaging.
 
+Before Calendar integration, booking details are a recorded request, not a confirmed appointment. A submitted request is shown as **Booking Requested**, not Completed, while reception confirmation remains outstanding. Rejected AI state proposals never become persisted or patient-facing truth. Preferred Time is dashboard-formatted with its known date context, for example `Tomorrow, 1:00 PM`; it remains partial or empty when the date or time is unknown.
+
 ## Appointments synchronization
 
 Appointments are synchronized only after a real Supabase appointment record is created or updated, never from conversational preferences. The implementation-owned `Appointment ID` column is the stable row key and should be hidden from staff views. It is compared before every upsert, and same-ID synchronization is serialized within one process; Google Sheets does not provide a distributed lock.
