@@ -115,17 +115,18 @@ Stores a requested or scheduled appointment. Clinic entity references are text I
 | --- | --- | --- | --- | --- |
 | `id` | `uuid` | No | PK; generated UUID | Appointment ID. |
 | `patient_id` | `uuid` | No | FK → `patients.id`, restrict | Required patient. |
-| `doctor_id` | `text` | No | clinic-data reference | Required `doctors.json` ID. |
+| `doctor_id` | `text` | Yes | clinic-data reference | Optional `doctors.json` preference; null means no doctor preference. |
 | `branch_id` | `text` | No | clinic-data reference | Required `branches.json` ID. |
 | `service_id` | `text` | No | clinic-data reference | Required `services.json` ID. |
 | `scheduled_time` | `timestamptz` | No | — | Requested or confirmed appointment time. |
 | `status` | `text` | No | default `requested`; check: `requested`, `pending_confirmation`, `confirmed`, `completed`, `cancelled`, `no_show` | Appointment lifecycle state. |
 | `booking_source` | `text` | No | check: `whatsapp`, `phone`, `reception`, `website`, `walk_in` | Booking origin. |
 | `notes` | `text` | Yes | — | Operational note. |
+| `calendar_event_id` | `text` | Yes | Unique when present | Google Calendar event identifier for a Calendar-backed appointment. |
 | `created_at` | `timestamptz` | No | default `now()` | Creation time. |
 | `updated_at` | `timestamptz` | No | default `now()` | System-maintained modification time. |
 
-Indexes: `(scheduled_time)` for calendar views; `(doctor_id, scheduled_time)` and `(branch_id, scheduled_time)` for availability queries; `(patient_id, scheduled_time DESC)` for history; `(status, scheduled_time)` for operational queues.
+Indexes: `(scheduled_time)` for calendar views; `(doctor_id, scheduled_time)` and `(branch_id, scheduled_time)` for availability queries; `(patient_id, scheduled_time DESC)` for history; `(status, scheduled_time)` for operational queues; unique non-null `(calendar_event_id)` for Calendar synchronization.
 
 ### `follow_ups`
 

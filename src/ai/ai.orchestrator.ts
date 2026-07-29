@@ -14,6 +14,8 @@ import { routeDeterministically } from "../router/deterministic-router.js";
 import { ConversationState, Intent, type AiInput, type AiKnowledgeContext, type AiOutput, type AiPatientContext, type Patient } from "../types/index.js";
 import { logger } from "../utils/logger.js";
 import { recordMilestoneSummary } from "../services/milestone-summary.service.js";
+import { bookingService, type SchedulingRequest } from "../services/booking.service.js";
+import { BookingStep } from "../types/workflow.js";
 import type { NormalizedMessage } from "../whatsapp/whatsapp.types.js";
 import type { AiGenerationErrorCode } from "./types.js";
 
@@ -44,10 +46,24 @@ export interface HumanAttentionContext {
   originalPatientMessage: Readonly<Pick<NormalizedMessage, "messageId" | "phoneNumber" | "contactName" | "timestamp" | "messageType" | "text">>;
 }
 
+export type OperationalFailureCategory =
+  | "invalid_scheduling_request"
+  | "calendar_schema_precondition"
+  | "calendar_booking_failure"
+  | "appointment_persistence_failure"
+  | "calendar_rollback_failure"
+  | "persistence_failure";
+
+/** Safe operational diagnostic for development tools; it contains no provider payload or patient content. */
+export interface OperationalFailure {
+  category: OperationalFailureCategory;
+  message: string;
+}
+
 /** The outcome of one AI orchestration attempt, including future-only human-attention context on failure. */
 export type AiOrchestrationResult =
-  | { replySource: "ai"; output: AiOutput; humanAttention: null; conversationId: string | null }
-  | { replySource: "holding"; output: null; humanAttention: HumanAttentionContext; conversationId: string | null };
+  | { replySource: "ai"; output: AiOutput; humanAttention: null; conversationId: string | null; operationalFailure?: OperationalFailure }
+  | { replySource: "holding"; output: null; humanAttention: HumanAttentionContext; conversationId: string | null; operationalFailure?: OperationalFailure };
 
 function classifyFailure(code: AiGenerationErrorCode | "unexpected_error"): AiFailureClassification {
   switch (code) {
@@ -85,18 +101,28 @@ function humanAttentionContext(
   };
 }
 
-async function retrieveKnowledge(text: string | null): Promise<readonly AiKnowledgeContext[]> {
+async function retrieveKnowledge(text: string | null, includeBranchKnowledge: boolean): Promise<readonly AiKnowledgeContext[]> {
   const contexts = new Map<string, AiKnowledgeContext>();
   const safety = await knowledgeService.getSafety();
   for (const rule of safety.prohibitedCategories) {
     contexts.set(`safety:${rule.id}`, { reference: { domain: "safety", id: rule.id }, content: serializeKnowledge(rule) });
   }
 
+  if (includeBranchKnowledge) {
+    for (const branch of await knowledgeService.getBranches()) {
+      contexts.set(`branch:${branch.id}`, {
+        reference: { domain: "branch", id: branch.id },
+        content: serializeKnowledge({ id: branch.id, displayName: branch.displayName, openingHours: branch.openingHours })
+      });
+    }
+  }
+
   if (!text?.trim()) return [...contexts.values()];
 
   for (const term of searchTerms(text)) {
-    const [faqEntries, services, doctors, policies] = await Promise.all([
+    const [faqEntries, branches, services, doctors, policies] = await Promise.all([
       knowledgeService.searchFaq(term),
+      knowledgeService.searchBranches(term),
       knowledgeService.searchServices(term),
       knowledgeService.searchDoctors(term),
       knowledgeService.searchPolicies(term)
@@ -104,6 +130,12 @@ async function retrieveKnowledge(text: string | null): Promise<readonly AiKnowle
 
     for (const entry of faqEntries) {
       contexts.set(`faq:${entry.id}`, { reference: { domain: "faq", id: entry.id }, content: serializeKnowledge(entry) });
+    }
+    for (const branch of branches) {
+      contexts.set(`branch:${branch.id}`, {
+        reference: { domain: "branch", id: branch.id },
+        content: serializeKnowledge({ id: branch.id, displayName: branch.displayName, openingHours: branch.openingHours })
+      });
     }
     for (const service of services) {
       contexts.set(`service:${service.id}`, { reference: { domain: "service", id: service.id }, content: serializeKnowledge(service) });
@@ -117,6 +149,20 @@ async function retrieveKnowledge(text: string | null): Promise<readonly AiKnowle
   }
 
   return [...contexts.values()];
+}
+
+type InvalidOperationalReference = "branchId" | "serviceId" | "doctorId";
+
+export async function validateOperationalReferences(patch: AiOutput["workflowContextPatch"]): Promise<{ ok: true } | { ok: false; field: InvalidOperationalReference }> {
+  const checks: readonly [InvalidOperationalReference, string | null | undefined, (id: string) => Promise<unknown>][] = [
+    ["branchId", patch.branchId, knowledgeService.getBranchById],
+    ["serviceId", patch.serviceId, knowledgeService.getServiceById],
+    ["doctorId", patch.doctorId, knowledgeService.getDoctorById]
+  ];
+  for (const [field, value, lookup] of checks) {
+    if (value !== undefined && value !== null && await lookup(value) === null) return { ok: false, field };
+  }
+  return { ok: true };
 }
 
 function toAiPatientContext(patient: Patient): AiPatientContext {
@@ -172,6 +218,75 @@ function formatPreferredTime(date: string | null, time: string | null): string {
     ? (() => { const hour = Number(time.slice(0, time.indexOf(":"))); return `${((hour + 11) % 12) + 1}:${time.slice(time.indexOf(":") + 1)} ${hour >= 12 ? "PM" : "AM"}`; })()
     : time ?? "";
   return date && formattedTime ? `${date}, ${formattedTime}` : date ?? formattedTime;
+}
+
+function formatScheduledAppointment(request: SchedulingRequest): string {
+  const value = new Date(request.start);
+  const date = new Intl.DateTimeFormat("en-US", { timeZone: request.timeZone, weekday: "short", month: "short", day: "numeric" }).format(value);
+  const time = new Intl.DateTimeFormat("en-US", { timeZone: request.timeZone, hour: "numeric", minute: "2-digit", hour12: true }).format(value);
+  return `${date} at ${time}`;
+}
+
+function unavailableBookingOutput(output: AiOutput, request: SchedulingRequest, alternatives: readonly { displayLabel: string }[]): AiOutput {
+  const options = alternatives.map((slot) => slot.displayLabel);
+  const replyText = options.length === 0
+    ? `${formatScheduledAppointment(request)} is unavailable. What other time would you prefer?`
+    : `${formatScheduledAppointment(request)} is unavailable.\n\nI can offer:\n\n${options.join("\n\n")}\n\nWhich works best?`;
+  return { ...output, replyText, conversationState: ConversationState.Booking, proposedBookingStep: BookingStep.PreferredTime, workflowContextPatch: {}, workflowContextFieldsToClear: [], completionReason: null, shouldScheduleAppointment: false, followUpQuestion: "What other time would you prefer?" };
+}
+
+function scheduledBookingOutput(output: AiOutput, request: SchedulingRequest): AiOutput {
+  return { ...output, replyText: `Your appointment has been scheduled for ${formatScheduledAppointment(request)} at ${request.branchName}.`, conversationState: ConversationState.Completed, proposedBookingStep: null, workflowContextPatch: {}, workflowContextFieldsToClear: [], completionReason: "booking_reviewed", shouldScheduleAppointment: false, followUpQuestion: null };
+}
+
+function bookingPersistenceFailureOutput(output: AiOutput): AiOutput {
+  return {
+    ...output,
+    replyText: "We ran into a technical problem while saving your appointment.\n\nNothing has been booked yet.\n\nPlease try again in a moment.",
+    conversationState: ConversationState.Booking,
+    proposedBookingStep: BookingStep.PreferredTime,
+    workflowContextPatch: {},
+    workflowContextFieldsToClear: [],
+    completionReason: null,
+    shouldScheduleAppointment: false,
+    followUpQuestion: "Please choose a time again when you’re ready."
+  };
+}
+
+function invalidReferenceOutput(output: AiOutput, snapshot: ConversationSnapshot, field: InvalidOperationalReference): AiOutput {
+  const question = field === "branchId"
+    ? "Which branch would you prefer, Hamra or Achrafieh?"
+    : "Could you share that appointment detail again so I can continue?";
+  return {
+    ...output,
+    replyText: question,
+    conversationState: snapshot.conversation.state,
+    proposedBookingStep: snapshot.bookingStep,
+    workflowContextPatch: {},
+    workflowContextFieldsToClear: [],
+    completionReason: null,
+    shouldScheduleAppointment: false,
+    followUpQuestion: question
+  };
+}
+
+function bookingFailureOutput(output: AiOutput, code: "invalid_request" | "schema_precondition" | "calendar_failure" | "persistence_failure" | "calendar_rollback_failure"): AiOutput {
+  const replyText = code === "invalid_request"
+    ? "I couldn’t confirm one of the appointment details. Could you share the branch, date, and time again?"
+    : code === "schema_precondition"
+      ? "We can’t finalize bookings right now. Please try again in a moment."
+      : "We couldn’t finalize the appointment right now. Please try again in a moment.";
+  return { ...output, replyText, shouldScheduleAppointment: false, followUpQuestion: null, conversationAssistance: null };
+}
+
+function operationalFailureForBooking(code: "invalid_request" | "schema_precondition" | "calendar_failure" | "persistence_failure" | "calendar_rollback_failure"): OperationalFailure {
+  switch (code) {
+    case "invalid_request": return { category: "invalid_scheduling_request", message: "The accepted booking context could not form a valid scheduling request." };
+    case "schema_precondition": return { category: "calendar_schema_precondition", message: "The appointment persistence migration is required before Calendar booking." };
+    case "calendar_failure": return { category: "calendar_booking_failure", message: "Calendar could not complete the booking operation." };
+    case "persistence_failure": return { category: "appointment_persistence_failure", message: "Calendar was rolled back because the appointment could not be persisted." };
+    case "calendar_rollback_failure": return { category: "calendar_rollback_failure", message: "Appointment persistence failed and Calendar rollback could not be confirmed." };
+  }
 }
 
 /** Rejected proposals never become patient-facing state or confirmation claims. */
@@ -309,7 +424,8 @@ async function buildAiInput(
   message: NormalizedMessage,
   patient: Patient,
   snapshot: ConversationSnapshot,
-  recentMessages: AiInput["recentMessages"]
+  recentMessages: AiInput["recentMessages"],
+  includeBranchKnowledge: boolean
 ): Promise<AiInput> {
   return {
     patient: toAiPatientContext(patient),
@@ -324,7 +440,7 @@ async function buildAiInput(
     detectedLanguage: snapshot.conversation.detectedLanguage,
     currentConversationState: snapshot.conversation.state,
     currentIntent: snapshot.conversation.activeIntent,
-    retrievedKnowledge: await retrieveKnowledge(message.text),
+    retrievedKnowledge: await retrieveKnowledge(message.text, includeBranchKnowledge),
     currentDateTime: new Date().toISOString(),
     workflowContext: { values: { ...snapshot.workflowContext } }
   };
@@ -378,7 +494,10 @@ class AiOrchestrator {
         message,
         patientResult.data.patient,
         snapshot,
-        recentMessages
+        recentMessages,
+        operationalRoute.intent === Intent.BookAppointment
+          || snapshot.conversation.state === ConversationState.Booking
+          || snapshot.conversation.state === ConversationState.AwaitingConfirmation
       ));
       if (!result.ok) {
         const humanAttention = humanAttentionContext(message, result.error.code, result.error.message);
@@ -388,6 +507,11 @@ class AiOrchestrator {
 
       const urgencyAdjustedOutput = alignBookingProposal(applyUrgencyObjective(result.data), snapshot);
       logger.info(`Urgency objective adjusted: action=${result.data.urgency.escalationAction}.`);
+      const references = await validateOperationalReferences(urgencyAdjustedOutput.workflowContextPatch);
+      if (!references.ok) {
+        logger.warn(`AI proposal rejected: invalid clinic reference field=${references.field}.`);
+        return { replySource: "ai", output: invalidReferenceOutput(urgencyAdjustedOutput, snapshot, references.field), humanAttention: null, conversationId: snapshot.conversation.id };
+      }
       const transition = transitionConversation({
         currentState: snapshot.conversation.state,
         currentBookingStep: snapshot.bookingStep,
@@ -412,6 +536,67 @@ class AiOrchestrator {
       });
       if (!saved.ok) return this.persistenceFailure(message, saved.error.code);
       logger.info("Conversation transition accepted and saved.");
+      const readyForCalendar = snapshot.conversation.state !== ConversationState.AwaitingConfirmation
+        && saved.data.conversation.state === ConversationState.AwaitingConfirmation
+        && transition.completedBookingInformation;
+      if (readyForCalendar) {
+        const booking = await bookingService.scheduleFromWorkflow(patientResult.data.patient.id, saved.data.workflowContext);
+        if (booking.kind === "failure") {
+          logger.error(`Calendar booking could not complete: category=${booking.code}.`);
+          if (booking.code === "persistence_failure" && booking.calendarRolledBack) {
+            const retryTransition = transitionConversation({
+              currentState: saved.data.conversation.state,
+              currentBookingStep: saved.data.bookingStep,
+              currentContext: saved.data.workflowContext,
+              proposedState: ConversationState.Booking,
+              proposedBookingStep: BookingStep.PreferredTime,
+              contextPatch: { preferredTime: null },
+              allowBookingPause: false,
+              allowHumanResume: false,
+              completionReason: null
+            });
+            if (!retryTransition.accepted) return this.persistenceFailure(message, "booking_retry_reset");
+            const retrySaved = await repositories.conversations.updateConversationWorkflow({ conversationId: saved.data.conversation.id, transition: retryTransition, activeIntent: Intent.BookAppointment, lastMessageAt: message.timestamp });
+            if (!retrySaved.ok) return this.persistenceFailure(message, retrySaved.error.code);
+            return { replySource: "ai", output: bookingPersistenceFailureOutput(urgencyAdjustedOutput), humanAttention: null, conversationId: retrySaved.data.conversation.id, operationalFailure: operationalFailureForBooking(booking.code) };
+          }
+          return { replySource: "ai", output: bookingFailureOutput(urgencyAdjustedOutput, booking.code), humanAttention: null, conversationId: saved.data.conversation.id, operationalFailure: operationalFailureForBooking(booking.code) };
+        }
+        if (booking.kind === "unavailable") {
+          const selectionTransition = transitionConversation({
+            currentState: saved.data.conversation.state,
+            currentBookingStep: saved.data.bookingStep,
+            currentContext: saved.data.workflowContext,
+            proposedState: ConversationState.Booking,
+            proposedBookingStep: BookingStep.PreferredTime,
+            contextPatch: { preferredTime: null },
+            allowBookingPause: false,
+            allowHumanResume: false,
+            completionReason: null
+          });
+          if (!selectionTransition.accepted) return this.persistenceFailure(message, "invalid_slot_selection");
+          const selectionSaved = await repositories.conversations.updateConversationWorkflow({ conversationId: saved.data.conversation.id, transition: selectionTransition, activeIntent: Intent.BookAppointment, lastMessageAt: message.timestamp });
+          if (!selectionSaved.ok) return this.persistenceFailure(message, selectionSaved.error.code);
+          return { replySource: "ai", output: unavailableBookingOutput(urgencyAdjustedOutput, booking.request, booking.alternatives), humanAttention: null, conversationId: selectionSaved.data.conversation.id };
+        }
+        const completionTransition = transitionConversation({
+          currentState: saved.data.conversation.state,
+          currentBookingStep: saved.data.bookingStep,
+          currentContext: saved.data.workflowContext,
+          proposedState: ConversationState.Completed,
+          proposedBookingStep: null,
+          contextPatch: {},
+          allowBookingPause: false,
+          allowHumanResume: false,
+          completionReason: "booking_reviewed"
+        });
+        if (!completionTransition.accepted) return this.persistenceFailure(message, "calendar_booking_completion");
+        const completionSaved = await repositories.conversations.updateConversationWorkflow({ conversationId: saved.data.conversation.id, transition: completionTransition, activeIntent: Intent.BookAppointment, lastMessageAt: message.timestamp });
+        if (!completionSaved.ok) return this.persistenceFailure(message, completionSaved.error.code);
+        const completedOutput = scheduledBookingOutput(urgencyAdjustedOutput, booking.request);
+        await synchronizeMilestoneReporting(patientResult.data.patient, completionSaved.data, completedOutput, "conversation_completed", message.timestamp);
+        return { replySource: "ai", output: completedOutput, humanAttention: null, conversationId: completionSaved.data.conversation.id };
+      }
       const milestone = milestoneFor(snapshot.conversation.state, saved.data.conversation.state);
       if (milestone) void synchronizeMilestoneReporting(patientResult.data.patient, saved.data, urgencyAdjustedOutput, milestone, message.timestamp).catch(() => logger.warn("Milestone reporting unavailable."));
       else void synchronizePatientDashboard(patientResult.data.patient, saved.data, urgencyAdjustedOutput);
@@ -424,7 +609,7 @@ class AiOrchestrator {
   private persistenceFailure(message: NormalizedMessage, category = "unexpected_error"): AiOrchestrationResult {
     const humanAttention = humanAttentionContext(message, "unexpected_error", "The conversation could not be safely updated.");
     logger.error(`Conversation persistence could not complete: category=${category}; sending the safe holding reply.`);
-    return { replySource: "holding", output: null, humanAttention, conversationId: null };
+    return { replySource: "holding", output: null, humanAttention, conversationId: null, operationalFailure: { category: "persistence_failure", message: "The conversation could not be safely persisted." } };
   }
 
   /** Generates and persists a reply, optionally delivering it through the outbound messaging boundary. */

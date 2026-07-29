@@ -13,19 +13,21 @@ export type BookingSource = "whatsapp" | "phone" | "reception" | "website" | "wa
 
 /**
  * A database-agnostic appointment record.
- * Validation: patientId, doctorId, branchId, and serviceId are required ID references.
+ * Validation: patientId, branchId, and serviceId are required ID references; doctorId is nullable when the patient has no preference.
  * Each ID must resolve to its respective runtime or clinic-data record; timestamps use ISO 8601 strings.
  */
 export interface Appointment {
   id: UUID;
   patientId: UUID;
-  doctorId: ClinicEntityId;
+  doctorId: Nullable<ClinicEntityId>;
   branchId: ClinicEntityId;
   serviceId: ClinicEntityId;
   scheduledTime: IsoTimestamp;
   status: AppointmentStatus;
   bookingSource: BookingSource;
   notes: Nullable<string>;
+  /** The authoritative Google Calendar event ID when an appointment has been synchronized there. */
+  calendarEventId: Nullable<string>;
   createdAt: IsoTimestamp;
   updatedAt: IsoTimestamp;
 }

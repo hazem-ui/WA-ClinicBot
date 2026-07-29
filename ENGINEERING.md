@@ -124,6 +124,33 @@ Keep the provider adapter responsible for SDK configuration, request serializati
 
 Layered Boundaries; Structured Outputs; Reusable Architecture.
 
+### Google Service Boundaries
+
+Each Google capability should have its own narrow, provider-neutral service boundary.
+
+#### Decision
+
+Keep SDK clients and SDK response types inside the service that uses them.
+Separate Sheets reporting from Calendar scheduling because they own different facts and fail independently.
+Build authentication and safe connection contracts before attaching business behavior.
+
+#### Questions
+
+**Why hide Google SDK types?** Vendor shapes should not become application contracts.
+
+**Why separate Sheets and Calendar?** Reporting and scheduling are distinct capabilities with different authorities.
+
+**Why build infrastructure first?** It validates credentials and failure boundaries before business side effects exist.
+
+#### Common mistakes
+
+- ❌ Reusing a Sheets client for Calendar behavior.
+- ❌ Passing a Google SDK client into workflow code.
+
+#### Related
+
+Provider Neutrality; Layered Boundaries; Calendar Ownership.
+
 ## AI Design
 
 ### One Conversational Agent
@@ -275,6 +302,32 @@ Once a milestone is eligible, complete its reporting projection instead of letti
 
 Conversation State; Honest Product State; Persistence Before Side Effects.
 
+### Business Records Must Match Reality
+
+Persisted records must represent what happened, including valid absences and external ownership.
+
+#### Decision
+
+No preferred doctor is a valid appointment state, so store null rather than a fake placeholder.
+Keep a Calendar event ID on the appointment record because it identifies the authoritative external appointment; workflow context remains only a mutable conversational draft.
+
+#### Questions
+
+**Why not assign a placeholder doctor?** It creates false operational data and misleads later scheduling work.
+
+**Why not store the Calendar ID in WorkflowContext?** Context can be corrected or cleared; an appointment record must retain its external identity.
+
+**When does context become a record?** At an explicit, accepted business lifecycle boundary.
+
+#### Common mistakes
+
+- ❌ Inventing a doctor to satisfy a database constraint.
+- ❌ Treating temporary conversation context as an external-record identifier.
+
+#### Related
+
+Workflow Context Is Not a Database; Calendar Ownership; One Source of Truth.
+
 ### Conversation State Is an Operational Contract
 
 State names must describe accepted business reality, not model intent.
@@ -298,6 +351,150 @@ Map internal state to business-facing labels separately; do not expose implement
 #### Related
 
 AI Proposes, Backend Validates; Workflow Context; Product Truthfulness.
+
+### Calendar Ownership
+
+One scheduling system must own availability and confirmed appointments.
+
+#### Decision
+
+Treat conversational preferences as requests until the Calendar operation succeeds.
+Synchronize the confirmed result in order: Calendar, application state, then reporting.
+Keep AI conversational and reception accountable for business decisions.
+Format appointment instants in the clinic’s configured local timezone at every patient-facing boundary.
+
+#### Questions
+
+**Why doesn’t AI confirm appointments?** It cannot observe or create the authoritative Calendar event.
+
+**Why is Calendar the availability authority?** It is the system that represents actual booked time.
+
+**Why Calendar → Supabase → Sheets?** Each downstream system reflects the already-confirmed upstream result.
+
+**Why not let multiple systems own availability?** Conflicting schedules create double-booking and reconciliation work.
+
+**Why must displayed time stay local?** A stored instant is portable; reception and patients need the clinic’s local appointment time.
+
+#### Common mistakes
+
+- ❌ Marking an appointment confirmed before Calendar succeeds.
+- ❌ Letting a spreadsheet or AI invent availability.
+
+#### Related
+
+One Source of Truth; Persistence Before Side Effects; Data Synchronization Is a Projection.
+
+### Availability Is Computed, Never Guessed
+
+Availability is derived from authoritative busy time and explicit scheduling rules.
+
+#### Decision
+
+AI does not invent appointment times because it cannot observe Calendar state.
+Compute gaps from Calendar events instead of storing stale free slots, then return provider-neutral slot models to the application.
+
+#### Questions
+
+**Why does Calendar own availability?** It owns the booked time that constrains every free interval.
+
+**Why compute gaps?** A free slot changes whenever an event changes; stored availability becomes stale.
+
+**Why provider-neutral slots?** Booking logic should consume scheduling facts without depending on an SDK response.
+
+#### Common mistakes
+
+- ❌ Letting AI offer a time that Calendar did not compute.
+- ❌ Persisting free slots as an independent source of truth.
+
+#### Related
+
+Calendar Ownership; One Source of Truth; Provider Neutrality.
+
+### Availability Must Be Revalidated
+
+A displayed slot is only a past observation, not a reservation.
+
+#### Decision
+
+Query Calendar immediately before every creation attempt, including a patient’s choice from previously returned alternatives.
+Handle a conflict by returning new Calendar-computed options so the patient can continue without restarting the conversation.
+
+#### Questions
+
+**Why not trust displayed slots?** Another appointment may have changed Calendar after they were shown.
+
+**Why retry instead of restart?** The collected service, branch, date, and patient details remain valid.
+
+**Why does Calendar generate alternatives?** AI cannot observe live occupied time or safely invent free slots.
+
+#### Common mistakes
+
+- ❌ Treating a suggested time as reserved.
+- ❌ Reusing a previous availability result before creation.
+
+#### Related
+
+Availability Is Computed, Never Guessed; Calendar Ownership; Idempotency Is a Product Requirement.
+
+### Calendar Is Written Atomically
+
+Calendar must succeed before another system represents an appointment as real.
+
+#### Decision
+
+Write the authoritative Calendar event first, then let later workflows persist and report that confirmed result.
+Verify a development event immediately and remove it so tests prove the real integration without polluting operational data.
+Keep Calendar event IDs out of AI and presentation; persistence retains them only as the canonical link to the external appointment.
+If persistence fails after Calendar creation, compensate by deleting that new event before telling the patient the booking failed.
+Send a confirmation only after Calendar, persistence, and required synchronization steps complete.
+
+#### Questions
+
+**Why write Calendar first?** It is the source of truth for a confirmed appointment.
+
+**Why verify during development?** A successful API response alone does not prove the stored event is correct.
+
+**Why clean up test events?** Development validation must not create fake clinic appointments.
+
+**Why roll back Calendar?** An orphaned event is a false appointment and blocks real availability.
+
+**Why delay the patient reply?** A booking claim is truthful only after the transaction’s authoritative work succeeds.
+
+#### Common mistakes
+
+- ❌ Updating a dashboard before the Calendar event exists.
+- ❌ Leaving test appointments in a real clinic calendar.
+- ❌ Telling a patient an appointment exists while persistence is incomplete.
+
+#### Related
+
+Calendar Ownership; Persistence Before Side Effects; Google Service Boundaries.
+
+### Business Workflows Coordinate Systems
+
+An application workflow, not AI or an external provider, sequences cross-system business work.
+
+#### Decision
+
+AI supplies conversational proposals; the booking coordinator resolves an operational scheduling request and orders Calendar, persistence, reporting, and the final patient outcome.
+WorkflowContext remains a correctable conversation draft, while a scheduling request contains machine-readable values for external operations.
+
+#### Questions
+
+**Why doesn’t AI call Calendar?** AI cannot own availability, external side effects, or failure recovery.
+
+**Why coordinate in a booking service?** One owner can enforce the sequence and stop safely when an upstream system fails.
+
+**Why tell the patient only the outcome?** A response must describe an operation that actually completed.
+
+#### Common mistakes
+
+- ❌ Passing “tomorrow afternoon” directly to a Calendar API.
+- ❌ Confirming an appointment before Calendar and persistence both succeed.
+
+#### Related
+
+AI Proposes, Backend Validates; Calendar Ownership; Business Records Must Match Reality.
 
 ### Persistence Before Side Effects
 
@@ -527,6 +724,7 @@ Validate data whenever it crosses ownership, trust, or representation boundaries
 
 Validate provider output, persistence rows, workflow patches, configuration, and external sheet schemas.
 Reject unsafe input early and translate failures into stable application errors.
+Validate AI-proposed references against the authoritative catalog before a workflow can turn them into an external side effect.
 
 #### Questions
 
@@ -534,10 +732,13 @@ Reject unsafe input early and translate failures into stable application errors.
 
 **What makes validation useful?** A clear invariant and a safe failure path.
 
+**Why validate AI references again?** Structured output proves shape, not that an ID identifies a real operational resource.
+
 #### Common mistakes
 
 - ❌ Trusting external schema shape without checking it.
 - ❌ Repairing invalid data silently.
+- ❌ Letting an unverified AI identifier reach an external provider.
 
 #### Related
 

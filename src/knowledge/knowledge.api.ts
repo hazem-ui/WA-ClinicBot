@@ -22,6 +22,7 @@ import {
   getServiceByName,
   getServices,
   searchDoctors,
+  searchBranches,
   searchFaq,
   searchPolicies,
   searchServices
@@ -33,6 +34,7 @@ export const knowledgeService = {
   getBranches,
   getBranchById,
   getBranchByName,
+  searchBranches,
   getDoctors,
   getDoctorById,
   getDoctorByName,

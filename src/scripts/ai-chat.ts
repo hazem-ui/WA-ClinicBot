@@ -42,11 +42,26 @@ function formatKnowledgeUsed(knowledge: readonly { domain: string; id: string | 
     : knowledge.map((reference) => `${reference.domain}:${reference.id ?? "none"}`).join(", ");
 }
 
-function displayFailure(category: string, classification: string, reason: string): void {
+function displayAiFailure(category: string, classification: string, reason: string): void {
   console.log("\n----------------------------------------");
   console.log("AI generation failed");
   console.log(`Category: ${classification}`);
   console.log(`Reason: ${category} — ${reason}`);
+  console.log("----------------------------------------");
+}
+
+function displayOperationalFailure(category: string, reason: string): void {
+  const heading: Record<string, string> = {
+    invalid_scheduling_request: "Booking request invalid",
+    calendar_schema_precondition: "Calendar booking unavailable",
+    calendar_booking_failure: "Calendar booking failed",
+    appointment_persistence_failure: "Appointment persistence failed",
+    calendar_rollback_failure: "Calendar rollback failed",
+    persistence_failure: "Conversation persistence failed"
+  };
+  console.log("\n----------------------------------------");
+  console.log(heading[category] ?? "Operational failure");
+  console.log(`Reason: ${reason}`);
   console.log("----------------------------------------");
 }
 
@@ -110,12 +125,14 @@ function runConsole(): void {
       const result = await aiOrchestrator.handleIncomingMessage(createConsoleMessage(message, identity), { sendOutbound: false });
       const durationMs = Date.now() - startedAt;
       if (!result.output) {
-        displayFailure(
+        if (result.operationalFailure) displayOperationalFailure(result.operationalFailure.category, result.operationalFailure.message);
+        else displayAiFailure(
           result.humanAttention.failureCategory,
           result.humanAttention.failureClassification,
           result.humanAttention.failureReason
         );
       } else {
+        if (result.operationalFailure) displayOperationalFailure(result.operationalFailure.category, result.operationalFailure.message);
         displayOutput(result, durationMs);
       }
 

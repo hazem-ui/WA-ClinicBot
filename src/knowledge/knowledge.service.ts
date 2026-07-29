@@ -83,6 +83,12 @@ export async function getBranchByName(name: string): Promise<Branch | null> {
   return findByExactName(await getBranches(), name, (branch) => branch.displayName);
 }
 
+/** Searches branch IDs and display names without exposing clinic-data loading to callers. */
+export async function searchBranches(query: string): Promise<readonly Branch[]> {
+  if (queryKeywords(query).length === 0) return [];
+  return (await getBranches()).filter((branch) => matchesKeywords(query, [branch.id, branch.displayName]));
+}
+
 /** Returns all configured doctor records without filtering. */
 export async function getDoctors(): Promise<readonly Doctor[]> {
   return (await readClinicKnowledge()).doctors;

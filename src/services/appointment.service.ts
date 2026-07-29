@@ -10,6 +10,11 @@ import { logger } from "../utils/logger.js";
 
 const appointmentsDashboardSynchronizer = new AppointmentsDashboardSynchronizer(googleSheetsService);
 
+/** Safe result for the migration precondition required before Calendar side effects. */
+export type CalendarBookingPersistencePreflight =
+  | { ok: true }
+  | { ok: false; code: "schema_precondition" | "persistence_unavailable" };
+
 const appointmentStatusLabels: Readonly<Record<AppointmentStatus, string>> = {
   requested: "Requested",
   pending_confirmation: "Awaiting Confirmation",
@@ -35,7 +40,7 @@ async function toDashboardInput(appointment: Appointment): Promise<AppointmentDa
   const [patientResult, branch, doctor, service, clinic] = await Promise.all([
     repositories.patients.findPatientById(appointment.patientId),
     knowledgeService.getBranchById(appointment.branchId),
-    knowledgeService.getDoctorById(appointment.doctorId),
+    appointment.doctorId ? knowledgeService.getDoctorById(appointment.doctorId) : null,
     knowledgeService.getServiceById(appointment.serviceId),
     knowledgeService.getClinic()
   ]);
@@ -67,15 +72,23 @@ async function synchronizePersistedAppointment(appointment: Appointment): Promis
 
 /** Narrow lifecycle operations that synchronize only after a Supabase appointment record has been persisted. */
 export class AppointmentService {
+  async preflightCalendarBookingPersistence(): Promise<CalendarBookingPersistencePreflight> {
+    const result = await createPersistenceRepositories().appointments.preflightCalendarBookingPersistence();
+    if (result.ok) return { ok: true };
+    const code = result.error.code === "connection_error" ? "persistence_unavailable" : "schema_precondition";
+    logger.error(`Appointment schema preflight failed: category=${code}.`);
+    return { ok: false, code };
+  }
+
   async create(input: CreateAppointmentInput): Promise<PersistenceResult<Appointment>> {
     const persisted = await createPersistenceRepositories().appointments.create(input);
-    if (persisted.ok) void synchronizePersistedAppointment(persisted.data);
+    if (persisted.ok) await synchronizePersistedAppointment(persisted.data);
     return persisted;
   }
 
   async update(appointmentId: string, input: UpdateAppointmentInput): Promise<PersistenceResult<Appointment>> {
     const persisted = await createPersistenceRepositories().appointments.update(appointmentId, input);
-    if (persisted.ok) void synchronizePersistedAppointment(persisted.data);
+    if (persisted.ok) await synchronizePersistedAppointment(persisted.data);
     return persisted;
   }
 }

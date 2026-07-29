@@ -56,5 +56,6 @@ export const env = {
   recentMessageLimit: parsePositiveInteger(process.env.RECENT_MESSAGE_LIMIT, 12, "RECENT_MESSAGE_LIMIT"),
   googleClientEmail: process.env.GOOGLE_CLIENT_EMAIL?.trim() || null,
   googlePrivateKey: process.env.GOOGLE_PRIVATE_KEY?.replace(/\\n/g, "\n").trim() || null,
-  googleSheetId: process.env.GOOGLE_SHEET_ID?.trim() || null
+  googleSheetId: process.env.GOOGLE_SHEET_ID?.trim() || null,
+  googleCalendarId: process.env.GOOGLE_CALENDAR_ID?.trim() || null
 } as const;
